@@ -1,0 +1,67 @@
+"""Views for offers and offer details."""
+from django.db.models import Min, Q
+from rest_framework import generics
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated
+
+from core.utils import parse_int_param, parse_ordering
+from offers_app.api.serializers import OfferDetailSerializer, OfferSerializer
+from offers_app.models import Offer, OfferDetail
+from profile_app.api.permissions import IsBusinessUserOrReadOnly, IsOwnerOrReadOnly
+
+ORDERING_FIELDS = {'updated_at': 'updated_at', 'min_price': 'lowest_price'}
+
+
+class OfferPagination(PageNumberPagination):
+    """Returns six offers per page, matching the frontend page size."""
+
+    page_size = 6
+
+
+class OfferListView(generics.ListCreateAPIView):
+    """Lists offers with filters and creates offers; only business users may create."""
+
+    serializer_class = OfferSerializer
+    permission_classes = [IsAuthenticated, IsBusinessUserOrReadOnly]
+    pagination_class = OfferPagination
+
+    def get_queryset(self):
+        queryset = Offer.objects.prefetch_related('details').annotate(
+            lowest_price=Min('details__price'),
+            lowest_delivery=Min('details__delivery_time_in_days'),
+        )
+        queryset = self.filter_offers(queryset, self.request.query_params)
+        ordering = parse_ordering(self.request.query_params.get('ordering', ''), ORDERING_FIELDS, '-updated_at')
+        return queryset.order_by(ordering, 'id')
+
+    def filter_offers(self, queryset, params):
+        """Apply the creator, search and maximum delivery time filters."""
+        creator_id = parse_int_param(params, 'creator_id')
+        if creator_id is not None:
+            queryset = queryset.filter(user_id=creator_id)
+        search = params.get('search', '')
+        if search:
+            queryset = queryset.filter(Q(title__icontains=search) | Q(description__icontains=search))
+        max_delivery_time = parse_int_param(params, 'max_delivery_time')
+        if max_delivery_time is not None:
+            queryset = queryset.filter(lowest_delivery__lte=max_delivery_time)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class OfferDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """Shows an offer; only its owner may change or delete it."""
+
+    queryset = Offer.objects.prefetch_related('details')
+    serializer_class = OfferSerializer
+    permission_classes = [IsAuthenticated, IsOwnerOrReadOnly]
+
+
+class OfferTierView(generics.RetrieveAPIView):
+    """Shows one pricing tier of an offer."""
+
+    queryset = OfferDetail.objects.all()
+    serializer_class = OfferDetailSerializer
+    permission_classes = [IsAuthenticated]
