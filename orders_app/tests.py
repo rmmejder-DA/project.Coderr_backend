@@ -55,8 +55,15 @@ class OrderApiTests(APITestCase):
         self.assertIn('offer_detail_id', response.data)
 
     def test_list_shows_orders_only_to_involved_users(self):
-        self.create_order()
-        self.assertEqual(self.customer_client.get('/api/orders/').data[0]['customer_user'], self.customer.pk)
+        response = self.create_order()
+        self.assertEqual(response.status_code, 201)
+        self.assertIn('offer_type', response.data)
+        self.assertEqual(response.data['offer_type'], OfferDetail.OfferType.BASIC)
+        list_data = self.customer_client.get('/api/orders/').data[0]
+        self.assertEqual(list_data['customer_user'], self.customer.pk)
+        self.assertEqual(list_data['business_user'], self.business.pk)
+        self.assertIn('offer_type', list_data)
+        self.assertEqual(list_data['offer_type'], OfferDetail.OfferType.BASIC)
         self.assertEqual(len(self.business_client.get('/api/orders/').data), 1)
         self.assertEqual(authenticated_client(self.stranger).get('/api/orders/').data, [])
 
@@ -65,6 +72,12 @@ class OrderApiTests(APITestCase):
         response = self.business_client.patch(f'/api/orders/{order_id}/', {'status': 'completed'}, format='json')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['status'], 'completed')
+        self.assertEqual(response.data['id'], order_id)
+        self.assertIn('updated_at', response.data)
+        self.assertIn('offer_type', response.data)
+        self.assertIn('title', response.data)
+        self.assertIn('price', response.data)
+        self.assertIn('features', response.data)
 
     def test_customer_cannot_update_status(self):
         order_id = self.create_order().data['id']
@@ -83,13 +96,25 @@ class OrderApiTests(APITestCase):
 
     def test_order_counts_follow_status_changes(self):
         order_id = self.create_order().data['id']
-        self.assertEqual(self.customer_client.get(f'/api/order-count/{self.business.pk}/').data, {'order_count': 1})
+        response = self.customer_client.get(f'/api/order-count/{self.business.pk}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['order_count'], 1)
         self.business_client.patch(f'/api/orders/{order_id}/', {'status': 'completed'}, format='json')
-        self.assertEqual(self.customer_client.get(f'/api/order-count/{self.business.pk}/').data, {'order_count': 0})
+        self.assertEqual(self.customer_client.get(f'/api/order-count/{self.business.pk}/').data['order_count'], 0)
         completed = self.customer_client.get(f'/api/completed-order-count/{self.business.pk}/')
-        self.assertEqual(completed.data, {'completed_order_count': 1})
+        self.assertEqual(completed.data['completed_order_count'], 1)
 
-    def test_count_for_unknown_user_returns_404(self):
+    def test_order_count_returns_401_for_unauthenticated(self):
+        from rest_framework.test import APIClient
+        response = APIClient().get(f'/api/order-count/{self.business.pk}/')
+        self.assertEqual(response.status_code, 401)
+
+    def test_completed_order_count_returns_401_for_unauthenticated(self):
+        from rest_framework.test import APIClient
+        response = APIClient().get(f'/api/completed-order-count/{self.business.pk}/')
+        self.assertEqual(response.status_code, 401)
+
+    def test_completed_order_count_returns_404_for_unknown_user(self):
         missing_pk = User.objects.order_by('-pk').first().pk + 1
-        response = self.customer_client.get(f'/api/order-count/{missing_pk}/')
+        response = self.customer_client.get(f'/api/completed-order-count/{missing_pk}/')
         self.assertEqual(response.status_code, 404)

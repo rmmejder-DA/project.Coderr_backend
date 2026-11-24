@@ -11,7 +11,7 @@ from auth_app.api.serializers import LoginSerializer, RegistrationSerializer
 def build_auth_payload(user):
     """Return the token and identity the frontend stores after login or registration."""
     token, _ = Token.objects.get_or_create(user=user)
-    return {'token': token.key, 'user_id': user.pk, 'username': user.username}
+    return {'token': token.key, 'user_id': user.pk, 'username': user.username, 'email': user.email}
 
 
 class LoginView(APIView):

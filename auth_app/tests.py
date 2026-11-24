@@ -18,6 +18,7 @@ class LoginApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['user_id'], self.user.pk)
         self.assertEqual(response.data['username'], 'biz')
+        self.assertEqual(response.data['email'], self.user.email)
         self.assertIn('token', response.data)
 
     def test_wrong_password_is_rejected(self):
@@ -44,6 +45,7 @@ class RegistrationApiTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         self.assertIn('token', response.data)
         self.assertEqual(response.data['username'], 'newbie')
+        self.assertEqual(response.data['email'], 'newbie@example.com')
         self.assertEqual(Profile.objects.get(user__username='newbie').type, Profile.UserType.CUSTOMER)
 
     def test_mismatched_passwords_are_rejected(self):

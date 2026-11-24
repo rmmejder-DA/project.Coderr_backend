@@ -3,7 +3,7 @@ from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 
 from profile_app.api.permissions import IsOwnerOrReadOnly
-from profile_app.api.serializers import ProfileSerializer
+from profile_app.api.serializers import ProfileListSerializer, ProfileSerializer
 from profile_app.models import Profile
 
 
@@ -20,7 +20,7 @@ class ProfileDetailView(generics.RetrieveUpdateAPIView):
 class ProfileListView(generics.ListAPIView):
     """Lists the profiles of one role as a plain array."""
 
-    serializer_class = ProfileSerializer
+    serializer_class = ProfileListSerializer
     permission_classes = [IsAuthenticated]
     profile_type = None
 

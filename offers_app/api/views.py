@@ -5,7 +5,11 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 
 from core.utils import parse_int_param, parse_ordering
-from offers_app.api.serializers import OfferDetailSerializer, OfferSerializer
+from offers_app.api.serializers import (
+    OfferDetailSerializer,
+    OfferDetailViewSerializer,
+    OfferListSerializer,
+)
 from offers_app.models import Offer, OfferDetail
 from profile_app.api.permissions import IsBusinessUserOrReadOnly, IsOwnerOrReadOnly
 
@@ -21,7 +25,7 @@ class OfferPagination(PageNumberPagination):
 class OfferListView(generics.ListCreateAPIView):
     """Lists offers with filters and creates offers; only business users may create."""
 
-    serializer_class = OfferSerializer
+    serializer_class = OfferListSerializer
     permission_classes = [IsAuthenticated, IsBusinessUserOrReadOnly]
     pagination_class = OfferPagination
 
@@ -35,7 +39,7 @@ class OfferListView(generics.ListCreateAPIView):
         return queryset.order_by(ordering, 'id')
 
     def filter_offers(self, queryset, params):
-        """Apply the creator, search and maximum delivery time filters."""
+        """Apply the creator, search, min_price and maximum delivery time filters."""
         creator_id = parse_int_param(params, 'creator_id')
         if creator_id is not None:
             queryset = queryset.filter(user_id=creator_id)
@@ -45,6 +49,9 @@ class OfferListView(generics.ListCreateAPIView):
         max_delivery_time = parse_int_param(params, 'max_delivery_time')
         if max_delivery_time is not None:
             queryset = queryset.filter(lowest_delivery__lte=max_delivery_time)
+        min_price = parse_int_param(params, 'min_price')
+        if min_price is not None:
+            queryset = queryset.filter(lowest_price__gte=min_price)
         return queryset
 
     def perform_create(self, serializer):
@@ -55,8 +62,13 @@ class OfferDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Shows an offer; only its owner may change or delete it."""
 
     queryset = Offer.objects.prefetch_related('details')
-    serializer_class = OfferSerializer
     permission_classes = [IsAuthenticated, IsOwnerOrReadOnly]
+
+    def get_serializer_class(self):
+        """Use OfferListSerializer for writes (POST, PATCH), OfferDetailViewSerializer for reads."""
+        if self.request.method in ('PUT', 'PATCH', 'POST'):
+            return OfferListSerializer
+        return OfferDetailViewSerializer
 
 
 class OfferTierView(generics.RetrieveAPIView):
