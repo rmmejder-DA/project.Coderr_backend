@@ -2,35 +2,52 @@
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from rest_framework import generics
+from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.mixins import ExampleDataMixin
 from orders_app.api.permissions import IsOrderBusinessUser
 from orders_app.api.serializers import OrderSerializer, OrderStatusSerializer
 from orders_app.models import Order
 from profile_app.api.permissions import IsCustomerUserOnCreate
 
 
-class OrderListView(generics.ListCreateAPIView):
+class OrderViewSet(ExampleDataMixin, viewsets.ModelViewSet):
     """Lists the orders the user is involved in; only customers may place orders."""
 
     serializer_class = OrderSerializer
     permission_classes = [IsAuthenticated, IsCustomerUserOnCreate]
+    http_method_names = ['get', 'post', 'patch', 'options']
 
     def get_queryset(self):
         user = self.request.user
         return Order.objects.filter(Q(customer_user=user) | Q(business_user=user))
 
+    def get_serializer_class(self):
+        """Use OrderStatusSerializer for PATCH, OrderSerializer otherwise."""
+        if self.request.method == 'PATCH':
+            return OrderStatusSerializer
+        return OrderSerializer
 
-class OrderDetailView(generics.UpdateAPIView):
-    """Lets the business user of an order change its status; only PATCH is allowed."""
+    def get_permissions(self):
+        """Apply IsOrderBusinessUser only for PATCH."""
+        if self.request.method == 'PATCH':
+            return [IsAuthenticated(), IsOrderBusinessUser()]
+        return super().get_permissions()
 
-    queryset = Order.objects.all()
-    serializer_class = OrderStatusSerializer
-    permission_classes = [IsAuthenticated, IsOrderBusinessUser]
-    http_method_names = ['patch', 'options']
+    def get_initial_data(self):
+        """Return example data for BrowsableAPI forms."""
+        if self.request.method == 'POST':
+            return {
+                'offer_id': 1,
+            }
+        elif self.request.method == 'PATCH':
+            return {
+                'status': 'in_progress',
+            }
+        return {}
 
 
 class OrderCountView(APIView):
@@ -52,3 +69,4 @@ class CompletedOrderCountView(OrderCountView):
 
     status_value = Order.Status.COMPLETED
     count_key = 'completed_order_count'
+

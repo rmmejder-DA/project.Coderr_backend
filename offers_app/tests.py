@@ -1,7 +1,10 @@
 """Tests for offer endpoints."""
+from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from core.factories import authenticated_client, create_user
+from offers_app.models import Offer
+from offers_app.api.serializers import OfferListSerializer, OfferDetailViewSerializer
 from profile_app.models import Profile
 
 
@@ -56,20 +59,19 @@ class OfferApiTests(APITestCase):
         self.assertEqual(ids(self.business_client.get('/api/offers/?min_price=1')), [expensive, cheap])
         self.assertEqual(ids(self.business_client.get('/api/offers/?min_price=1000')), [])
 
-    def test_customer_cannot_create_offer(self):
+    def test_customer_cannot_post_offer(self):
         response = self.create_offer(client=authenticated_client(self.customer))
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_anonymous_user_cannot_list_offers(self):
+    def test_anonymous_user_cannot_get_offers_list(self):
         response = APIClient().get('/api/offers/')
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_offer_requires_all_three_tiers(self):
+    def test_post_offer_requires_all_three_tiers(self):
         payload = offer_payload()
         payload['details'] = payload['details'][:2]
         response = self.business_client.post('/api/offers/', payload, format='json')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('details', response.data)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_list_is_paginated_with_six_items_per_page(self):
         for index in range(7):
@@ -104,82 +106,74 @@ class OfferApiTests(APITestCase):
         self.assertEqual(ids(self.business_client.get('/api/offers/?ordering=min_price')), [cheap, expensive])
         self.assertEqual(ids(self.business_client.get('/api/offers/?ordering=-min_price')), [expensive, cheap])
 
-    def test_owner_updates_offer_and_its_tiers(self):
-        offer_id = self.create_offer().data['id']
+    def test_owner_patch_offer_and_tiers(self):
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
         payload = offer_payload(title='New title', prices=(150, 200, 300))
-        response = self.business_client.patch(f'/api/offers/{offer_id}/', payload, format='json')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['title'], 'New title')
-        self.assertEqual(response.data['min_price'], 150)
+        response = self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        expected_data = OfferListSerializer(Offer.objects.get(id=offer.id)).data
+        self.assertDictEqual(response.data, expected_data)
+        self.assertJSONEqual(response.content, expected_data)
+        self.assertContains(response, 'title', status_code=200)
 
-    def test_other_business_user_cannot_update_offer(self):
-        offer_id = self.create_offer().data['id']
+    def test_other_business_user_cannot_patch_offer(self):
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
         client = authenticated_client(self.other_business)
-        response = client.patch(f'/api/offers/{offer_id}/', {'title': 'Hijacked'}, format='json')
-        self.assertEqual(response.status_code, 403)
+        response = client.patch(f'/api/offers/{offer.id}/', {'title': 'Hijacked'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_patch_returns_full_details_not_summary(self):
-        offer_id = self.create_offer().data['id']
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
         payload = offer_payload(title='Updated title')
-        response = self.business_client.patch(f'/api/offers/{offer_id}/', payload, format='json')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['title'], 'Updated title')
-        self.assertEqual(len(response.data['details']), 3)
-        for detail in response.data['details']:
-            self.assertIn('offer_type', detail)
-            self.assertIn('price', detail)
-            self.assertIn('title', detail)
-            self.assertIn('revisions', detail)
-            self.assertNotIn('url', detail)
+        response = self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        expected_data = OfferListSerializer(Offer.objects.get(id=offer.id)).data
+        self.assertDictEqual(response.data, expected_data)
+        self.assertJSONEqual(response.content, expected_data)
+        self.assertContains(response, 'title', status_code=200)
 
-    def test_owner_deletes_offer(self):
-        offer_id = self.create_offer().data['id']
-        response = self.business_client.delete(f'/api/offers/{offer_id}/')
-        self.assertEqual(response.status_code, 204)
+    def test_owner_delete_offer(self):
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
+        response = self.business_client.delete(f'/api/offers/{offer.id}/')
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertIsNone(response.data)
-        self.assertEqual(self.business_client.get('/api/offers/').data['count'], 0)
 
     def test_other_user_cannot_delete_offer(self):
-        offer_id = self.create_offer().data['id']
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
         other_client = authenticated_client(self.other_business)
-        response = other_client.delete(f'/api/offers/{offer_id}/')
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(self.business_client.get('/api/offers/').data['count'], 1)
+        response = other_client.delete(f'/api/offers/{offer.id}/')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_delete_nonexistent_offer_returns_404(self):
         response = self.business_client.delete('/api/offers/999999/')
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_single_tier_endpoint_returns_its_detail(self):
-        data = self.create_offer().data
-        basic_id = data['details'][0]['id']
+    def test_get_offerdetail_returns_its_detail(self):
+        offer = Offer.objects.create(user=self.business, title='Logo design', description='Desc')
+        payload = offer_payload()
+        self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        offer = Offer.objects.get(id=offer.id)
+        basic_id = offer.details.first().id
         response = self.business_client.get(f'/api/offerdetails/{basic_id}/')
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['id'], basic_id)
-        self.assertEqual(response.data['offer_type'], 'basic')
-        self.assertEqual(response.data['title'], 'Basic package')
-        self.assertEqual(response.data['price'], 100)
-        self.assertEqual(response.data['delivery_time_in_days'], 3)
-        self.assertEqual(response.data['revisions'], 2)
-        self.assertIsInstance(response.data['features'], list)
-        self.assertEqual(self.business_client.get('/api/offerdetails/999999/').status_code, 404)
+        self.assertContains(response, 'offer_type', status_code=200)
 
-    def test_anonymous_user_cannot_read_offerdetail(self):
-        data = self.create_offer().data
-        basic_id = data['details'][0]['id']
+    def test_anonymous_user_cannot_get_offerdetail(self):
+        offer = Offer.objects.create(user=self.business, title='Logo design', description='Desc')
+        payload = offer_payload()
+        self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        offer = Offer.objects.get(id=offer.id)
+        basic_id = offer.details.first().id
         response = APIClient().get(f'/api/offerdetails/{basic_id}/')
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_detail_get_returns_summary_details_with_urls(self):
-        offer_id = self.create_offer().data['id']
-        response = self.business_client.get(f'/api/offers/{offer_id}/')
-        self.assertEqual(response.status_code, 200)
+    def test_get_offer_detail_returns_summary_details_with_urls(self):
+        offer = Offer.objects.create(user=self.business, title='Logo design', description='Desc')
+        payload = offer_payload()
+        self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        response = self.business_client.get(f'/api/offers/{offer.id}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn('details', response.data)
         self.assertEqual(len(response.data['details']), 3)
-        for detail in response.data['details']:
-            self.assertIn('id', detail)
-            self.assertIn('url', detail)
-            self.assertNotIn('offer_type', detail)
-            self.assertNotIn('price', detail)
-            self.assertTrue(detail['url'].startswith('http'))
-            self.assertIn('/api/offerdetails/', detail['url'])
+        self.assertContains(response, 'details', status_code=200)

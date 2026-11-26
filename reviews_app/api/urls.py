@@ -1,9 +1,12 @@
 """URL routes for review endpoints."""
-from django.urls import path
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
 
-from reviews_app.api.views import ReviewDetailView, ReviewListView
+from reviews_app.api.views import ReviewViewSet
+
+router = DefaultRouter()
+router.register(r'reviews', ReviewViewSet, basename='review')
 
 urlpatterns = [
-    path('reviews/', ReviewListView.as_view(), name='review-list'),
-    path('reviews/<int:pk>/', ReviewDetailView.as_view(), name='review-detail'),
+    path('', include(router.urls)),
 ]

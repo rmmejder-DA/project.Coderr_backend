@@ -11,23 +11,29 @@ User = get_user_model()
 
 
 class LoginSerializer(serializers.Serializer):
-    """Checks username and password and attaches the matching user."""
-
-    username = serializers.CharField()
-    password = serializers.CharField(write_only=True)
+    username = serializers.CharField(
+        help_text="Username"
+    )
+    password = serializers.CharField(
+        write_only=True,
+        style={'input_type': 'password'},
+        help_text="Password"
+    )
 
     def validate(self, attrs):
-        """Authenticate the credentials and store the user in the validated data."""
         user = authenticate(
             request=self.context.get('request'),
             username=attrs['username'],
             password=attrs['password'],
         )
+
         if user is None:
-            raise serializers.ValidationError('Invalid username or password.')
+            raise serializers.ValidationError(
+                'Invalid username or password.'
+            )
+
         attrs['user'] = user
         return attrs
-
 
 class RegistrationSerializer(serializers.ModelSerializer):
     """Creates a user together with the profile that gives the chosen role."""

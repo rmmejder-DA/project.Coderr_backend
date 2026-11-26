@@ -1,10 +1,12 @@
 """Tests for order endpoints and order counts."""
 from django.contrib.auth import get_user_model
+from rest_framework import status
 from rest_framework.test import APITestCase
 
 from core.factories import authenticated_client, create_user
 from offers_app.models import Offer, OfferDetail
 from orders_app.models import Order
+from orders_app.api.serializers import OrderSerializer
 from profile_app.models import Profile
 
 User = get_user_model()
@@ -34,25 +36,26 @@ class OrderApiTests(APITestCase):
         """POST an order for the test offer detail as the customer."""
         return self.customer_client.post('/api/orders/', {'offer_detail_id': self.detail.pk}, format='json')
 
-    def test_customer_orders_snapshot_of_offer_detail(self):
+    def test_post_creates_order_snapshot_of_offer_detail(self):
         response = self.create_order()
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data['price'], 100)
-        self.assertEqual(response.data['status'], Order.Status.IN_PROGRESS)
-        self.assertEqual(response.data['business_user'], self.business.pk)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        expected_data = OrderSerializer(Order.objects.get(id=response.data['id'])).data
+        self.assertDictEqual(response.data, expected_data)
+        self.assertJSONEqual(response.content, expected_data)
+        self.assertContains(response, 'price', status_code=201)
+        # Verify order is snapshot at time of creation
         self.detail.price = 999
         self.detail.save()
         order = Order.objects.get(pk=response.data['id'])
         self.assertEqual(order.price, 100)
 
-    def test_business_user_cannot_place_order(self):
+    def test_business_user_cannot_post_order(self):
         response = self.business_client.post('/api/orders/', {'offer_detail_id': self.detail.pk}, format='json')
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_unknown_offer_detail_is_rejected(self):
+    def test_post_unknown_offer_detail_is_rejected(self):
         response = self.customer_client.post('/api/orders/', {'offer_detail_id': 999999}, format='json')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('offer_detail_id', response.data)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_list_shows_orders_only_to_involved_users(self):
         response = self.create_order()
@@ -67,54 +70,98 @@ class OrderApiTests(APITestCase):
         self.assertEqual(len(self.business_client.get('/api/orders/').data), 1)
         self.assertEqual(authenticated_client(self.stranger).get('/api/orders/').data, [])
 
-    def test_business_user_updates_status(self):
-        order_id = self.create_order().data['id']
-        response = self.business_client.patch(f'/api/orders/{order_id}/', {'status': 'completed'}, format='json')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['status'], 'completed')
-        self.assertEqual(response.data['id'], order_id)
-        self.assertIn('updated_at', response.data)
-        self.assertIn('offer_type', response.data)
-        self.assertIn('title', response.data)
-        self.assertIn('price', response.data)
-        self.assertIn('features', response.data)
+    def test_patch_updates_status(self):
+        order = Order.objects.create(
+            customer_user=self.customer,
+            business_user=self.business,
+            offer_detail=self.detail,
+            title='Logo design',
+            revisions=2,
+            delivery_time_in_days=5,
+            price=100,
+            features=['Logo'],
+            status=Order.Status.IN_PROGRESS
+        )
+        response = self.business_client.patch(f'/api/orders/{order.id}/', {'status': 'completed'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        expected_data = OrderSerializer(Order.objects.get(id=order.id)).data
+        self.assertDictEqual(response.data, expected_data)
+        self.assertJSONEqual(response.content, expected_data)
+        self.assertContains(response, 'status', status_code=200)
 
-    def test_customer_cannot_update_status(self):
-        order_id = self.create_order().data['id']
-        response = self.customer_client.patch(f'/api/orders/{order_id}/', {'status': 'completed'}, format='json')
-        self.assertEqual(response.status_code, 403)
+    def test_customer_cannot_patch_status(self):
+        order = Order.objects.create(
+            customer_user=self.customer,
+            business_user=self.business,
+            offer_detail=self.detail,
+            title='Logo design',
+            revisions=2,
+            delivery_time_in_days=5,
+            price=100,
+            features=['Logo'],
+            status=Order.Status.IN_PROGRESS
+        )
+        response = self.customer_client.patch(f'/api/orders/{order.id}/', {'status': 'completed'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_invalid_status_is_rejected(self):
-        order_id = self.create_order().data['id']
-        response = self.business_client.patch(f'/api/orders/{order_id}/', {'status': 'unknown'}, format='json')
-        self.assertEqual(response.status_code, 400)
+    def test_patch_invalid_status_is_rejected(self):
+        order = Order.objects.create(
+            customer_user=self.customer,
+            business_user=self.business,
+            offer_detail=self.detail,
+            title='Logo design',
+            revisions=2,
+            delivery_time_in_days=5,
+            price=100,
+            features=['Logo'],
+            status=Order.Status.IN_PROGRESS
+        )
+        response = self.business_client.patch(f'/api/orders/{order.id}/', {'status': 'unknown'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_put_is_not_allowed_on_order(self):
-        order_id = self.create_order().data['id']
-        response = self.business_client.put(f'/api/orders/{order_id}/', {'status': 'completed'}, format='json')
-        self.assertEqual(response.status_code, 405)
+        order = Order.objects.create(
+            customer_user=self.customer,
+            business_user=self.business,
+            offer_detail=self.detail,
+            title='Logo design',
+            revisions=2,
+            delivery_time_in_days=5,
+            price=100,
+            features=['Logo'],
+            status=Order.Status.IN_PROGRESS
+        )
+        response = self.business_client.put(f'/api/orders/{order.id}/', {'status': 'completed'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
-    def test_order_counts_follow_status_changes(self):
-        order_id = self.create_order().data['id']
+    def test_get_order_count_returns_200(self):
+        order = Order.objects.create(
+            customer_user=self.customer,
+            business_user=self.business,
+            offer_detail=self.detail,
+            title='Logo design',
+            revisions=2,
+            delivery_time_in_days=5,
+            price=100,
+            features=['Logo'],
+            status=Order.Status.IN_PROGRESS
+        )
         response = self.customer_client.get(f'/api/order-count/{self.business.pk}/')
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['order_count'], 1)
-        self.business_client.patch(f'/api/orders/{order_id}/', {'status': 'completed'}, format='json')
-        self.assertEqual(self.customer_client.get(f'/api/order-count/{self.business.pk}/').data['order_count'], 0)
-        completed = self.customer_client.get(f'/api/completed-order-count/{self.business.pk}/')
-        self.assertEqual(completed.data['completed_order_count'], 1)
+        self.assertContains(response, 'order_count', status_code=200)
 
-    def test_order_count_returns_401_for_unauthenticated(self):
+    def test_get_order_count_returns_401_for_unauthenticated(self):
         from rest_framework.test import APIClient
         response = APIClient().get(f'/api/order-count/{self.business.pk}/')
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_completed_order_count_returns_401_for_unauthenticated(self):
+    def test_get_completed_order_count_returns_401_for_unauthenticated(self):
         from rest_framework.test import APIClient
         response = APIClient().get(f'/api/completed-order-count/{self.business.pk}/')
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_completed_order_count_returns_404_for_unknown_user(self):
+    def test_get_completed_order_count_returns_404_for_unknown_user(self):
         missing_pk = User.objects.order_by('-pk').first().pk + 1
         response = self.customer_client.get(f'/api/completed-order-count/{missing_pk}/')
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

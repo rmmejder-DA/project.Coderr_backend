@@ -1,9 +1,10 @@
 """Views for offers and offer details."""
 from django.db.models import Min, Q
-from rest_framework import generics
+from rest_framework import viewsets
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 
+from core.mixins import ExampleDataMixin
 from core.utils import parse_int_param, parse_ordering
 from offers_app.api.serializers import (
     OfferDetailSerializer,
@@ -22,11 +23,11 @@ class OfferPagination(PageNumberPagination):
     page_size = 6
 
 
-class OfferListView(generics.ListCreateAPIView):
+class OfferViewSet(ExampleDataMixin, viewsets.ModelViewSet):
     """Lists offers with filters and creates offers; only business users may create."""
 
     serializer_class = OfferListSerializer
-    permission_classes = [IsAuthenticated, IsBusinessUserOrReadOnly]
+    permission_classes = [IsAuthenticated, IsBusinessUserOrReadOnly, IsOwnerOrReadOnly]
     pagination_class = OfferPagination
 
     def get_queryset(self):
@@ -57,21 +58,23 @@ class OfferListView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
-
-class OfferDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Shows an offer; only its owner may change or delete it."""
-
-    queryset = Offer.objects.prefetch_related('details')
-    permission_classes = [IsAuthenticated, IsOwnerOrReadOnly]
-
     def get_serializer_class(self):
         """Use OfferListSerializer for writes (POST, PATCH), OfferDetailViewSerializer for reads."""
         if self.request.method in ('PUT', 'PATCH', 'POST'):
             return OfferListSerializer
         return OfferDetailViewSerializer
 
+    def get_initial_data(self):
+        """Return example data for BrowsableAPI forms."""
+        if self.request.method in ('POST', 'PUT', 'PATCH'):
+            return {
+                'title': 'Web Design Service',
+                'description': 'Professional web design and development',
+            }
+        return {}
 
-class OfferTierView(generics.RetrieveAPIView):
+
+class OfferDetailViewSet(viewsets.ReadOnlyModelViewSet):
     """Shows one pricing tier of an offer."""
 
     queryset = OfferDetail.objects.all()

@@ -1,10 +1,13 @@
 """URL routes for offer endpoints."""
-from django.urls import path
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
 
-from offers_app.api.views import OfferDetailView, OfferListView, OfferTierView
+from offers_app.api.views import OfferDetailViewSet, OfferViewSet
+
+router = DefaultRouter()
+router.register(r'offers', OfferViewSet, basename='offer')
+router.register(r'offerdetails', OfferDetailViewSet, basename='offerdetail')
 
 urlpatterns = [
-    path('offers/', OfferListView.as_view(), name='offer-list'),
-    path('offers/<int:pk>/', OfferDetailView.as_view(), name='offer-detail'),
-    path('offerdetails/<int:pk>/', OfferTierView.as_view(), name='offerdetail-detail'),
+    path('', include(router.urls)),
 ]
