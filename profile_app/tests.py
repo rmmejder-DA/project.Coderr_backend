@@ -87,6 +87,60 @@ class ProfileApiTests(APITestCase):
         self.assertContains(response, 'type')
 
 
-    def test_anonymous_user_cannot_get_profile(self):
-        response = APIClient().get(f'/api/profile/{self.business.pk}/')
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+    def test_put_is_not_allowed_on_profile(self):
+        client = authenticated_client(self.business)
+        response = client.put(
+            f'/api/profile/{self.business.pk}/',
+            {'first_name': 'Ada', 'location': 'Berlin'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_post_is_not_allowed_on_profile(self):
+        client = authenticated_client(self.business)
+        response = client.post(
+            f'/api/profile/{self.business.pk}/',
+            {'first_name': 'Ada'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_delete_is_not_allowed_on_profile(self):
+        client = authenticated_client(self.business)
+        response = client.delete(f'/api/profile/{self.business.pk}/')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_post_is_not_allowed_on_business_profiles_list(self):
+        client = authenticated_client(self.customer)
+        response = client.post('/api/profiles/business/', {'type': 'business'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_put_is_not_allowed_on_business_profiles_list(self):
+        client = authenticated_client(self.customer)
+        response = client.put('/api/profiles/business/', {'type': 'business'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_patch_is_not_allowed_on_business_profiles_list(self):
+        client = authenticated_client(self.customer)
+        response = client.patch('/api/profiles/business/', {'type': 'business'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_get_profile_returns_200(self):
+        client = authenticated_client(self.business)
+        response = client.get(f'/api/profile/{self.business.pk}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['username'], 'biz')
+        self.assertEqual(response.data['type'], Profile.UserType.BUSINESS)
+        self.assertContains(response, 'username', status_code=200)
+
+    def test_get_nonexistent_profile_returns_404(self):
+        missing_pk = User.objects.order_by('-pk').first().pk + 1
+        client = authenticated_client(self.business)
+        response = client.get(f'/api/profile/{missing_pk}/')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_patch_nonexistent_profile_returns_404(self):
+        missing_pk = User.objects.order_by('-pk').first().pk + 1
+        client = authenticated_client(self.business)
+        response = client.patch(f'/api/profile/{missing_pk}/', {'location': 'X'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

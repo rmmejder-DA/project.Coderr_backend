@@ -2,7 +2,7 @@
 from django.db.models import Min, Q
 from rest_framework import viewsets
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 
 from core.mixins import ExampleDataMixin
 from core.utils import parse_int_param, parse_ordering
@@ -27,8 +27,16 @@ class OfferViewSet(ExampleDataMixin, viewsets.ModelViewSet):
     """Lists offers with filters and creates offers; only business users may create."""
 
     serializer_class = OfferListSerializer
-    permission_classes = [IsAuthenticated, IsBusinessUserOrReadOnly, IsOwnerOrReadOnly]
     pagination_class = OfferPagination
+    http_method_names = ['get', 'post', 'patch', 'delete', 'options']
+
+    def get_permissions(self):
+        """Allow public GET for list; require auth for detail, POST, PATCH, DELETE."""
+        if self.action == 'list':
+            return [AllowAny()]
+        if self.action in ['retrieve', 'create', 'update', 'partial_update', 'destroy']:
+            return [IsAuthenticated(), IsBusinessUserOrReadOnly(), IsOwnerOrReadOnly()]
+        return [IsBusinessUserOrReadOnly(), IsOwnerOrReadOnly()]
 
     def get_queryset(self):
         queryset = Offer.objects.prefetch_related('details').annotate(
@@ -80,3 +88,4 @@ class OfferDetailViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = OfferDetail.objects.all()
     serializer_class = OfferDetailSerializer
     permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'options']

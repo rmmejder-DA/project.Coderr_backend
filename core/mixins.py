@@ -12,8 +12,8 @@ class ExampleDataMixin:
 
     def get_serializer(self, *args, **kwargs):
         """Pre-fill form with example data for BrowsableAPI requests."""
-        # Only inject data when rendering the form (no args) and for POST/PATCH
-        if not args and self.request.method in ('POST', 'PATCH', 'PUT'):
+        # Only inject data when rendering the form (no args, no data) and for POST/PATCH
+        if not args and 'data' not in kwargs and self.request.method in ('POST', 'PATCH', 'PUT'):
             initial_data = self.get_initial_data()
             if initial_data:
                 kwargs['data'] = initial_data

@@ -248,3 +248,19 @@ class ReviewApiTests(APITestCase):
         response = client.delete(f'/api/reviews/{review.id}/')
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertTrue(Review.objects.filter(pk=review.id).exists())
+
+    def test_patch_with_invalid_rating_returns_400(self):
+        """Verify PATCH returns 400 for invalid rating."""
+        review = Review.objects.create(
+            reviewer=self.customer,
+            business_user=self.business,
+            rating=4,
+            description='Initial'
+        )
+        response = self.customer_client.patch(
+            f'/api/reviews/{review.id}/',
+            {'rating': 6},
+            format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('rating', response.data)

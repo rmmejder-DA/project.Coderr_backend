@@ -63,9 +63,9 @@ class OfferApiTests(APITestCase):
         response = self.create_offer(client=authenticated_client(self.customer))
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_anonymous_user_cannot_get_offers_list(self):
+    def test_anonymous_user_can_get_offers_list(self):
         response = APIClient().get('/api/offers/')
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_post_offer_requires_all_three_tiers(self):
         payload = offer_payload()
@@ -168,7 +168,11 @@ class OfferApiTests(APITestCase):
         response = APIClient().get(f'/api/offerdetails/{basic_id}/')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_get_offer_detail_returns_summary_details_with_urls(self):
+    def test_put_is_not_allowed_on_offer(self):
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
+        payload = offer_payload(title='Updated')
+        response = self.business_client.put(f'/api/offers/{offer.id}/', payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         offer = Offer.objects.create(user=self.business, title='Logo design', description='Desc')
         payload = offer_payload()
         self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
@@ -177,3 +181,62 @@ class OfferApiTests(APITestCase):
         self.assertIn('details', response.data)
         self.assertEqual(len(response.data['details']), 3)
         self.assertContains(response, 'details', status_code=200)
+
+    def test_post_offer_requires_authentication(self):
+        response = APIClient().post('/api/offers/', offer_payload(), format='json')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_get_offer_by_id_returns_200(self):
+        offer = Offer.objects.create(user=self.business, title='Logo design', description='Desc')
+        payload = offer_payload()
+        self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        response = self.business_client.get(f'/api/offers/{offer.id}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['title'], 'Logo design')
+
+    def test_anonymous_cannot_get_offer_by_id(self):
+        offer = Offer.objects.create(user=self.business, title='Logo design', description='Desc')
+        response = APIClient().get(f'/api/offers/{offer.id}/')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_get_nonexistent_offer_returns_404(self):
+        response = self.business_client.get('/api/offers/999999/')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_patch_offer_with_incomplete_details_returns_400(self):
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
+        payload = offer_payload(title='Updated')
+        payload['details'] = payload['details'][:2]
+        response = self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_patch_nonexistent_offer_returns_404(self):
+        response = self.business_client.patch('/api/offers/999999/', offer_payload(), format='json')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_get_invalid_filter_parameters_returns_200(self):
+        self.create_offer()
+        response = self.business_client.get('/api/offers/?invalid_param=value')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_put_is_not_allowed_on_offer_detail(self):
+        offer = Offer.objects.create(user=self.business, title='Logo design', description='Desc')
+        payload = offer_payload()
+        self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        offer = Offer.objects.get(id=offer.id)
+        basic_id = offer.details.first().id
+        response = self.business_client.put(f'/api/offerdetails/{basic_id}/', {'offer_type': 'basic'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_post_is_not_allowed_on_offerdetail_list(self):
+        response = self.business_client.post('/api/offerdetails/', {'offer_type': 'basic'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_patch_is_not_allowed_on_offerdetail(self):
+        offer = Offer.objects.create(user=self.business, title='Logo design', description='Desc')
+        payload = offer_payload()
+        self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        offer = Offer.objects.get(id=offer.id)
+        basic_id = offer.details.first().id
+        response = self.business_client.patch(f'/api/offerdetails/{basic_id}/', {'title': 'Updated'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)

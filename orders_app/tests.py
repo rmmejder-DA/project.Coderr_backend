@@ -134,6 +134,21 @@ class OrderApiTests(APITestCase):
         response = self.business_client.put(f'/api/orders/{order.id}/', {'status': 'completed'}, format='json')
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
+    def test_delete_is_not_allowed_on_order(self):
+        order = Order.objects.create(
+            customer_user=self.customer,
+            business_user=self.business,
+            offer_detail=self.detail,
+            title='Logo design',
+            revisions=2,
+            delivery_time_in_days=5,
+            price=100,
+            features=['Logo'],
+            status=Order.Status.IN_PROGRESS
+        )
+        response = self.business_client.delete(f'/api/orders/{order.id}/')
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
     def test_get_order_count_returns_200(self):
         order = Order.objects.create(
             customer_user=self.customer,
@@ -164,4 +179,56 @@ class OrderApiTests(APITestCase):
     def test_get_completed_order_count_returns_404_for_unknown_user(self):
         missing_pk = User.objects.order_by('-pk').first().pk + 1
         response = self.customer_client.get(f'/api/completed-order-count/{missing_pk}/')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_anonymous_cannot_get_orders_list(self):
+        from rest_framework.test import APIClient
+        response = APIClient().get('/api/orders/')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_anonymous_cannot_post_order(self):
+        from rest_framework.test import APIClient
+        response = APIClient().post('/api/orders/', {'offer_detail_id': self.detail.pk}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_anonymous_cannot_patch_order_status(self):
+        from rest_framework.test import APIClient
+        order = Order.objects.create(
+            customer_user=self.customer,
+            business_user=self.business,
+            offer_detail=self.detail,
+            title='Logo design',
+            revisions=2,
+            delivery_time_in_days=5,
+            price=100,
+            features=['Logo'],
+            status=Order.Status.IN_PROGRESS
+        )
+        response = APIClient().patch(f'/api/orders/{order.id}/', {'status': 'completed'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_patch_nonexistent_order_returns_404(self):
+        response = self.business_client.patch('/api/orders/999999/', {'status': 'completed'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_get_completed_order_count_returns_200(self):
+        order = Order.objects.create(
+            customer_user=self.customer,
+            business_user=self.business,
+            offer_detail=self.detail,
+            title='Logo design',
+            revisions=2,
+            delivery_time_in_days=5,
+            price=100,
+            features=['Logo'],
+            status=Order.Status.COMPLETED
+        )
+        response = self.customer_client.get(f'/api/completed-order-count/{self.business.pk}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['completed_order_count'], 1)
+        self.assertContains(response, 'completed_order_count', status_code=200)
+
+    def test_get_order_count_returns_404_for_unknown_user(self):
+        missing_pk = User.objects.order_by('-pk').first().pk + 1
+        response = self.customer_client.get(f'/api/order-count/{missing_pk}/')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

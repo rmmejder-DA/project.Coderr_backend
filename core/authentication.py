@@ -12,9 +12,9 @@ class SessionOrTokenAuthentication(TokenAuthentication, SessionAuthentication):
     def authenticate(self, request):
         """Authenticate using token if available, otherwise try session."""
         try:
-            return super(TokenAuthentication, self).authenticate(request)
+            return TokenAuthentication().authenticate(request)
         except (AuthenticationFailed, TypeError):
             try:
-                return super(SessionAuthentication, self).authenticate(request)
+                return SessionAuthentication().authenticate(request)
             except (AuthenticationFailed, TypeError):
                 return None
