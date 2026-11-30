@@ -16,7 +16,3 @@ htmlcov/
 
 # Environment files
 .env
-
-test_output.txt
-test_output_full.txt 
-test_results.txt
