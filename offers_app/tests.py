@@ -135,6 +135,42 @@ class OfferApiTests(APITestCase):
         self.assertJSONEqual(response.content, expected_data)
         self.assertContains(response, 'title', status_code=200)
 
+    def test_patch_offer_with_partial_details(self):
+        """PATCH should allow updating only some details without all three tiers."""
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
+        # Create all three tiers initially
+        payload = offer_payload(title='Original', prices=(100, 200, 300))
+        self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        
+        # Now patch with only one detail (basic)
+        partial_payload = {
+            'title': 'Updated title',
+            'description': 'Desc',
+            'details': [
+                {
+                    'offer_type': 'basic',
+                    'title': 'Basic Updated',
+                    'revisions': 2,
+                    'delivery_time_in_days': 3,
+                    'price': 120,
+                    'features': ['Logo'],
+                }
+            ]
+        }
+        response = self.business_client.patch(f'/api/offers/{offer.id}/', partial_payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify all three details still exist
+        self.assertEqual(len(response.data['details']), 3)
+        # Verify basic was updated
+        basic = next(d for d in response.data['details'] if d['offer_type'] == 'basic')
+        self.assertEqual(basic['price'], 120)
+        # Verify standard and premium still exist with original values
+        standard = next(d for d in response.data['details'] if d['offer_type'] == 'standard')
+        self.assertEqual(standard['price'], 200)
+        premium = next(d for d in response.data['details'] if d['offer_type'] == 'premium')
+        self.assertEqual(premium['price'], 300)
+
     def test_other_business_user_cannot_patch_offer(self):
         offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
         client = authenticated_client(self.other_business)
@@ -223,11 +259,24 @@ class OfferApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_patch_offer_with_incomplete_details_returns_400(self):
-        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
+        """POST with incomplete details should return 400, but PATCH should allow partial updates."""
+        # Test that POST requires all three tiers
         payload = offer_payload(title='Updated')
         payload['details'] = payload['details'][:2]
-        response = self.business_client.patch(f'/api/offers/{offer.id}/', payload, format='json')
+        response = self.business_client.post('/api/offers/', payload, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        
+        # Test that PATCH allows partial detail updates
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
+        # Create all three tiers initially
+        full_payload = offer_payload(title='Original')
+        self.business_client.patch(f'/api/offers/{offer.id}/', full_payload, format='json')
+        
+        # Patch with incomplete details should succeed
+        partial_payload = offer_payload(title='Updated')
+        partial_payload['details'] = partial_payload['details'][:2]
+        response = self.business_client.patch(f'/api/offers/{offer.id}/', partial_payload, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_patch_nonexistent_offer_returns_404(self):
         response = self.business_client.patch('/api/offers/999999/', offer_payload(), format='json')
