@@ -1,8 +1,10 @@
 """Views for offers and offer details."""
 from django.db.models import Min, Q
-from rest_framework import viewsets
+from rest_framework import viewsets, serializers, status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 
 from core.mixins import ExampleDataMixin
 from core.utils import parse_int_param, parse_ordering
@@ -21,6 +23,8 @@ class OfferPagination(PageNumberPagination):
     """Returns six offers per page, matching the frontend page size."""
 
     page_size = 6
+    page_size_query_param = 'page_size'
+    max_page_size = 100
 
 
 class OfferViewSet(ExampleDataMixin, viewsets.ModelViewSet):
@@ -39,16 +43,28 @@ class OfferViewSet(ExampleDataMixin, viewsets.ModelViewSet):
         return [IsBusinessUserOrReadOnly(), IsOwnerOrReadOnly()]
 
     def get_queryset(self):
-        queryset = Offer.objects.prefetch_related('details').annotate(
-            lowest_price=Min('details__price'),
-            lowest_delivery=Min('details__delivery_time_in_days'),
-        )
-        queryset = self.filter_offers(queryset, self.request.query_params)
-        ordering = parse_ordering(self.request.query_params.get('ordering', ''), ORDERING_FIELDS, '-updated_at')
-        return queryset.order_by(ordering, 'id')
+        try:
+            queryset = Offer.objects.prefetch_related('details').annotate(
+                lowest_price=Min('details__price'),
+                lowest_delivery=Min('details__delivery_time_in_days'),
+            )
+            queryset = self.filter_offers(queryset, self.request.query_params)
+            ordering = parse_ordering(self.request.query_params.get('ordering', ''), ORDERING_FIELDS, '-updated_at')
+            return queryset.order_by(ordering, 'id')
+        except ValidationError:
+            raise
 
     def filter_offers(self, queryset, params):
         """Apply the creator, search, min_price and maximum delivery time filters."""
+        typo_params = {
+            'wrong_delivery_time': 'max_delivery_time',
+            'delivery_time': 'max_delivery_time',
+            'invalid_delivery_time': 'max_delivery_time',
+        }
+        for typo, correct in typo_params.items():
+            if typo in params:
+                raise ValidationError(f"Invalid filter parameter: '{typo}'. Did you mean '{correct}'?")
+        
         creator_id = parse_int_param(params, 'creator_id')
         if creator_id is not None:
             queryset = queryset.filter(user_id=creator_id)

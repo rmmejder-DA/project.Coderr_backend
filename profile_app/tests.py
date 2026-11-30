@@ -86,7 +86,6 @@ class ProfileApiTests(APITestCase):
         self.assertEqual(len(response.data), 1)
         self.assertContains(response, 'type')
 
-
     def test_put_is_not_allowed_on_profile(self):
         client = authenticated_client(self.business)
         response = client.put(

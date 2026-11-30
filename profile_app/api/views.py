@@ -39,7 +39,7 @@ class BusinessProfileViewSet(viewsets.ReadOnlyModelViewSet):
     """Lists business profiles."""
 
     serializer_class = ProfileListSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
     http_method_names = ['get', 'options']
 
     def get_queryset(self):
