@@ -152,6 +152,10 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.JSONRenderer',
         'rest_framework.renderers.BrowsableAPIRenderer',
     ],
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '5/min',
+        'registration': '10/hour',
+    },
 }
 
 # After login, redirect to the previous page (or API root if not specified)

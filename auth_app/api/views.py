@@ -5,6 +5,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.generics import GenericAPIView
+from rest_framework.throttling import ScopedRateThrottle
 
 from core.authentication import SessionOrTokenAuthentication
 from auth_app.api.serializers import LoginSerializer, RegistrationSerializer
@@ -18,6 +19,8 @@ def build_auth_payload(user):
 class LoginView(GenericAPIView):
     serializer_class = LoginSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login'
 
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
@@ -32,6 +35,8 @@ class RegistrationView(APIView):
 
     authentication_classes = [SessionOrTokenAuthentication]
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'registration'
 
     def get(self, request):
         """Display registration form for browsable API."""

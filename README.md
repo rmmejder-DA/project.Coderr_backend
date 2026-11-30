@@ -43,6 +43,12 @@ The API is served at `http://127.0.0.1:8000/api/`.
 Protected endpoints expect the header `Authorization: Token <token>`.
 Login and registration return the token together with `user_id` and `username`.
 
+## Rate limiting
+
+Login is limited to 5 requests per minute and registration to 10 requests per hour, per client IP.
+Exceeding a limit returns HTTP 429. Limits are set in `DEFAULT_THROTTLE_RATES` in `core/settings.py`.
+Counters use Django's default cache, which is per process; use a shared cache (e.g. Redis) in production with several workers.
+
 ## Endpoints
 
 | Method | Path | Access | Notes |
