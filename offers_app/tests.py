@@ -119,6 +119,16 @@ class OfferApiTests(APITestCase):
         response = self.business_client.get('/api/offers/?invalid_delivery_time=5')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_invalid_numeric_parameter_values_return_400(self):
+        """Non-numeric values for numeric parameters should return 400."""
+        self.create_offer()
+        response = self.business_client.get('/api/offers/?max_delivery_time=test')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.business_client.get('/api/offers/?min_price=invalid')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.business_client.get('/api/offers/?creator_id=abc')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_orders_by_lowest_price(self):
         expensive = self.create_offer(title='Expensive', prices=(500, 600, 700)).data['id']
         cheap = self.create_offer(title='Cheap', prices=(50, 60, 70)).data['id']

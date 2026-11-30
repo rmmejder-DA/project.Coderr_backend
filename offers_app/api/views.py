@@ -66,6 +66,13 @@ class OfferViewSet(ExampleDataMixin, viewsets.ModelViewSet):
 
     def filter_offers(self, queryset, params):
         """Apply the creator, search, min_price and maximum delivery time filters."""
+        # Validate numeric parameters
+        NUMERIC_PARAMS = ['creator_id', 'max_delivery_time', 'min_price']
+        for param_name in NUMERIC_PARAMS:
+            if param_name in params:
+                value = params.get(param_name, '')
+                if value and not value.isdigit():
+                    raise ValidationError(f"Parameter '{param_name}' must be a valid integer, got: {value}")
         
         creator_id = parse_int_param(params, 'creator_id')
         if creator_id is not None:
