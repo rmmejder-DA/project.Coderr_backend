@@ -83,6 +83,16 @@ class OfferApiTests(APITestCase):
         second_page = self.business_client.get('/api/offers/?page=2').data
         self.assertEqual(len(second_page['results']), 1)
 
+    def test_page_size_filter_overrides_default_pagination(self):
+        for index in range(5):
+            self.create_offer(title=f'Offer {index}')
+        response = self.business_client.get('/api/offers/?page_size=1').data
+        self.assertEqual(response['count'], 5)
+        self.assertEqual(len(response['results']), 1)
+        self.assertIsNotNone(response['next'])
+        response = self.business_client.get('/api/offers/?page_size=3').data
+        self.assertEqual(len(response['results']), 3)
+
     def test_filters_by_creator_search_and_max_delivery_time(self):
         first = self.create_offer(title='Logo design').data['id']
         second = self.create_offer(
@@ -99,6 +109,15 @@ class OfferApiTests(APITestCase):
         self.create_offer(client=authenticated_client(self.other_business))
         response = self.business_client.get('/api/offers/?creator_id=&search=&ordering=&max_delivery_time=')
         self.assertEqual(response.data['count'], 2)
+
+    def test_invalid_filter_parameters_return_400(self):
+        self.create_offer()
+        response = self.business_client.get('/api/offers/?wrong_delivery_time=5')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.business_client.get('/api/offers/?delivery_time=5')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.business_client.get('/api/offers/?invalid_delivery_time=5')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_orders_by_lowest_price(self):
         expensive = self.create_offer(title='Expensive', prices=(500, 600, 700)).data['id']

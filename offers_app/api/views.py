@@ -17,6 +17,11 @@ from offers_app.models import Offer, OfferDetail
 from profile_app.api.permissions import IsBusinessUserOrReadOnly, IsOwnerOrReadOnly
 
 ORDERING_FIELDS = {'updated_at': 'updated_at', 'min_price': 'lowest_price'}
+INVALID_FILTER_PARAMS = {
+    'wrong_delivery_time': 'max_delivery_time',
+    'delivery_time': 'max_delivery_time',
+    'invalid_delivery_time': 'max_delivery_time',
+}
 
 
 class OfferPagination(PageNumberPagination):
@@ -42,28 +47,25 @@ class OfferViewSet(ExampleDataMixin, viewsets.ModelViewSet):
             return [IsAuthenticated(), IsBusinessUserOrReadOnly(), IsOwnerOrReadOnly()]
         return [IsBusinessUserOrReadOnly(), IsOwnerOrReadOnly()]
 
+    def list(self, request, *args, **kwargs):
+        """Override list to validate query parameters before fetching queryset."""
+        for param in INVALID_FILTER_PARAMS:
+            if param in request.query_params:
+                suggestion = INVALID_FILTER_PARAMS[param]
+                raise ValidationError(f"Invalid filter parameter: '{param}'. Did you mean '{suggestion}'?")
+        return super().list(request, *args, **kwargs)
+
     def get_queryset(self):
-        try:
-            queryset = Offer.objects.prefetch_related('details').annotate(
-                lowest_price=Min('details__price'),
-                lowest_delivery=Min('details__delivery_time_in_days'),
-            )
-            queryset = self.filter_offers(queryset, self.request.query_params)
-            ordering = parse_ordering(self.request.query_params.get('ordering', ''), ORDERING_FIELDS, '-updated_at')
-            return queryset.order_by(ordering, 'id')
-        except ValidationError:
-            raise
+        queryset = Offer.objects.prefetch_related('details').annotate(
+            lowest_price=Min('details__price'),
+            lowest_delivery=Min('details__delivery_time_in_days'),
+        )
+        queryset = self.filter_offers(queryset, self.request.query_params)
+        ordering = parse_ordering(self.request.query_params.get('ordering', ''), ORDERING_FIELDS, '-updated_at')
+        return queryset.order_by(ordering, 'id')
 
     def filter_offers(self, queryset, params):
         """Apply the creator, search, min_price and maximum delivery time filters."""
-        typo_params = {
-            'wrong_delivery_time': 'max_delivery_time',
-            'delivery_time': 'max_delivery_time',
-            'invalid_delivery_time': 'max_delivery_time',
-        }
-        for typo, correct in typo_params.items():
-            if typo in params:
-                raise ValidationError(f"Invalid filter parameter: '{typo}'. Did you mean '{correct}'?")
         
         creator_id = parse_int_param(params, 'creator_id')
         if creator_id is not None:
