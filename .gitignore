@@ -16,5 +16,3 @@ htmlcov/
 
 # Environment files
 .env
-
-check_user.py

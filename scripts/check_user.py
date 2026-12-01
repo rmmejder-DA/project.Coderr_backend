@@ -1,8 +1,14 @@
 #!/usr/bin/env python
 import os
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
 import django
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'project_config.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
 django.setup()
 
 from django.contrib.auth.models import User
