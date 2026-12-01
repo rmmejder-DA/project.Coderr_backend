@@ -9,22 +9,15 @@ This backend is the brain of the website. It stores information and makes sure e
 ## 🛠️ What do you need?
 
 - Python 3.14.2
-- The frameworks and packages listed in `requirements.txt`, including:
-  - **Django 5.2** (web framework)
-  - **Django REST Framework** (builds the API)
-  - django-cors-headers, python-dotenv, pillow
-
-You install them with one command (see "How do you start the project?" below).
+- The packages listed in `requirements.txt`
 
 ## 🔑 Secret Settings (.env)
 
 The project needs some secret information.
 
-Copy the template file. Run this command in the project folder (the folder with `manage.py`):
-
-```powershell
-cp .env.template .env
-```
+1. Make a copy of `.env.template` and name it `.env`.
+2. Create a secret key.
+3. Put the key into the `.env` file.
 
 Important:
 - Never upload your `.env` file to GitHub.
@@ -32,20 +25,15 @@ Important:
 
 ## 🚀 How do you start the project?
 
-Open a terminal in the project folder. This is the folder that contains `manage.py`:
-
-```powershell
-cd C:\path\to\project.Coderr_backend
-```
-
-Then run:
+Open a terminal and run:
 
 ```powershell
 python -m venv .venv                 # Create the toolbox 🧰
 .venv\Scripts\activate               # Activate the toolbox 🔌
-python manage.py makemigrations      # Write instructions for database changes 📝
-python manage.py migrate             # Build the database tables 📦
-python manage.py runserver           # Start the server 🚀
+pip install -r requirements.txt      # Install the packages 📥
+python manage.py makemigrations      # Create migrations 📝 (makemigrations)
+python manage.py migrate             # Apply migrations 📦 (migrate)
+python manage.py runserver           # Start the server 🚀 (runserver)
 ```
 
 After that, the project will be running here:
