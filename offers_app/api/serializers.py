@@ -7,6 +7,8 @@ from offers_app.models import Offer, OfferDetail
 
 User = __import__("django.contrib.auth", fromlist=["get_user_model"]).get_user_model()
 
+NEW_TIER_REQUIRED_FIELDS = ("title", "revisions", "delivery_time_in_days", "price")
+
 
 class OfferDetailSerializer(serializers.ModelSerializer):
     """Full representation of one pricing tier."""
@@ -101,6 +103,20 @@ class OfferListSerializer(serializers.ModelSerializer):
         if not value:
             return value
         
+        # PATCH is partial, so DRF does not enforce nested required fields; check them here.
+        if any("offer_type" not in detail for detail in value):
+            raise serializers.ValidationError("Each detail must include an offer_type.")
+        if self.instance is not None:
+            existing_types = set(self.instance.details.values_list("offer_type", flat=True))
+            for detail in value:
+                if detail["offer_type"] in existing_types:
+                    continue
+                missing = [field for field in NEW_TIER_REQUIRED_FIELDS if field not in detail]
+                if missing:
+                    raise serializers.ValidationError(
+                        f"A new {detail['offer_type']} tier requires: {', '.join(missing)}."
+                    )
+
         offer_types = sorted(detail["offer_type"] for detail in value)
         # Check for duplicates
         if len(offer_types) != len(set(offer_types)):

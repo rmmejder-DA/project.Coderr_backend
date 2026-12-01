@@ -288,6 +288,21 @@ class OfferApiTests(APITestCase):
         response = self.business_client.patch(f'/api/offers/{offer.id}/', partial_payload, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    def test_patch_detail_without_offer_type_returns_400(self):
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
+        self.business_client.patch(f'/api/offers/{offer.id}/', offer_payload(), format='json')
+        detail = tier('basic')
+        del detail['offer_type']
+        response = self.business_client.patch(f'/api/offers/{offer.id}/', {'details': [detail]}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_patch_new_tier_with_missing_required_fields_returns_400(self):
+        offer = Offer.objects.create(user=self.business, title='Original', description='Desc')
+        detail = {'offer_type': 'basic', 'title': 'Basic', 'features': ['Logo']}
+        response = self.business_client.patch(f'/api/offers/{offer.id}/', {'details': [detail]}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(offer.details.exists())
+
     def test_patch_nonexistent_offer_returns_404(self):
         response = self.business_client.patch('/api/offers/999999/', offer_payload(), format='json')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

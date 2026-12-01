@@ -21,10 +21,18 @@ The API is served at `http://127.0.0.1:8000/api/`.
 
 ### Environment variables
 
+Configuration is read from a local `.env` file in the project root. `core/settings.py` loads it with `python-dotenv`, so you never have to type the variables into the shell.
+
+1. Copy the template: `copy .env.template .env`
+2. Generate a secret key (the command is also in the template) and paste it into `.env`.
+3. Keep `DJANGO_DEBUG=1` locally. Use `0` in production.
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DJANGO_SECRET_KEY` | development key | Secret key. Set a real value in production. |
-| `DJANGO_DEBUG` | `1` | Set to `0` in production. |
+| `DJANGO_SECRET_KEY` | development key | Secret key used for signing. Set your own value in `.env`. |
+| `DJANGO_DEBUG` | `1` | Debug mode. Enabled only when the value is exactly `1`. |
+
+Values already set in the shell take precedence over `.env`. `.env` is git-ignored and must not be committed. With debug mode on, unhandled errors return Django's HTML debug page instead of JSON.
 
 ## Project structure
 
