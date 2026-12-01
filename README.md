@@ -30,8 +30,8 @@ Open a terminal and run:
 ```powershell
 python -m venv env                   # Create the toolbox 🧰
 
-./.venv/Scripts/activate.bat         # Activate the toolbox for Windows
-source ./.venv/Scripts/activate      # Activate the toolbox for Linux/Mac
+"venv/Scripts/activate"             # Activate the toolbox for Windows possibly open a  new terminal
+source ./.env/Scripts/activate      # Activate the toolbox for Linux/Mac
 
 pip install -r requirements.txt      # Install the packages 📥
 python manage.py makemigrations      # Create migrations 📝 (makemigrations)
